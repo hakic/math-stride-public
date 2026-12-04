@@ -1,0 +1,246 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: sessions
+    // Document ID: {sessionId} (string, 1-64 chars)
+    // Fields:
+    //   - sessionId: string (required, 1-64 chars, immutable) - Must match document ID
+    //   - date: string (required, 8-32 chars) - Practice date (e.g. YYYY-MM-DD or ISO)
+    //   - totalQuestions: number (required, 0-100) - Total questions in the session
+    //   - correctCount: number (required, 0-totalQuestions) - Number of correct answers
+    //   - avgLatencyMs: number (required, 0-300000) - Average latency in milliseconds
+    //   - createdAt: timestamp (required, immutable) - Session creation timestamp
+    //   - studentId: string (required, 1-64 chars, immutable) - Student identifier
+    //   - accuracy: number (optional, 0-100) - Percentage accuracy
+    //   - fastestLatencyMs: number (optional, 0-300000) - Fastest answer latency in ms
+    //
+    // Collection: attempts
+    // Document ID: {attemptId} (string, 1-64 chars)
+    // Fields:
+    //   - attemptId: string (required, 1-64 chars, immutable) - Must match document ID
+    //   - sessionId: string (required, 1-64 chars, immutable) - Parent session ID
+    //   - category: string (required, 1-50 chars) - Dimension (e.g. mult_facts, div_facts)
+    //   - questionText: string (required, 1-100 chars) - Question formula/prompt
+    //   - userAnswer: number or string (required, number or <= 20 chars) - Child's answer
+    //   - correctAnswer: number or string (required, number or 1-20 chars) - Correct answer
+    //   - isCorrect: bool (required) - True if answer was correct
+    //   - latencyMs: number (required, 0-600000) - Response time in milliseconds
+    //   - timestamp: timestamp (required, immutable) - Attempt timestamp
+    //   - studentId: string (optional, 1-64 chars) - Optional student ID
+    //   - firstKeyLatencyMs: number (optional, 0-600000) - Latency to first keypress
+    //   - operand1: number (optional) - First operand
+    //   - operand2: number (optional) - Second operand
+    //   - operator: string (optional, 1-5 chars) - Math operator
+    //
+    // Collection: student_stats
+    // Document ID: {studentId} (string, 1-64 chars)
+    // Fields:
+    //   - studentId: string (optional, 1-64 chars, immutable) - If present, must match doc ID
+    //   - lastPracticedAt: timestamp (required) - Timestamp of the most recent practice
+    //   - categoryStats: map (required, <= 20 entries) - Map of category performance metrics
+    //   - displayName: string (optional, 1-50 chars) - Student profile display name
+    //   - studentName: string (optional, 1-50 chars) - Student name alias
+    //   - totalSessions: number (optional, >= 0) - Total sessions completed
+    //   - totalQuestions: number (optional, >= 0) - Total questions answered
+    //   - totalCorrect: number (optional, >= 0) - Total correct answers
+    //   - accuracy: number (optional, 0-100) - Cumulative accuracy percentage
+    //   - avgLatencyMs: number (optional, 0-300000) - Overall average latency in ms
+    //   - streak: number (optional, 0-10000) - Current daily practice streak
+    //   - bestStreak: number (optional, 0-10000) - Highest daily practice streak
+    //   - createdAt: timestamp (optional, immutable) - First practice record timestamp
+    //   - updatedAt: timestamp (optional) - Last stats sync timestamp
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isImmutableFieldUnchanged(field) {
+      return !(field in resource.data) ||
+             (field in request.resource.data && request.resource.data[field] == resource.data[field]);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || (data[field] is timestamp);
+    }
+
+    function isValidAnswer(val) {
+      return (val is number && val >= -1000000 && val <= 10000000) ||
+             (val is string && val.size() <= 20);
+    }
+
+    function isValidCorrectAnswer(val) {
+      return (val is number && val >= -1000000 && val <= 10000000) ||
+             (val is string && val.size() > 0 && val.size() <= 20);
+    }
+
+    // ===============================================================
+    // Domain Validators (Validator Function Pattern)
+    // ===============================================================
+
+    function isValidSession(sessionId, data) {
+      let requiredFields = ['sessionId', 'date', 'totalQuestions', 'correctCount', 'avgLatencyMs', 'createdAt', 'studentId'];
+      let allowedFields = ['sessionId', 'date', 'totalQuestions', 'correctCount', 'avgLatencyMs', 'createdAt', 'studentId', 'accuracy', 'fastestLatencyMs'];
+
+      return hasRequiredFields(data, requiredFields) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             data.sessionId == sessionId &&
+             isValidString(data.sessionId, 1, 64) &&
+             isValidString(data.date, 8, 32) &&
+             data.totalQuestions is number &&
+             data.totalQuestions >= 0 &&
+             data.totalQuestions <= 100 &&
+             data.correctCount is number &&
+             data.correctCount >= 0 &&
+             data.correctCount <= data.totalQuestions &&
+             data.avgLatencyMs is number &&
+             data.avgLatencyMs >= 0 &&
+             data.avgLatencyMs <= 300000 &&
+             data.createdAt is timestamp &&
+             isValidString(data.studentId, 1, 64) &&
+             isValidOptionalNumber(data, 'accuracy', 0, 100) &&
+             isValidOptionalNumber(data, 'fastestLatencyMs', 0, 300000);
+    }
+
+    function isValidAttempt(attemptId, data) {
+      let requiredFields = ['attemptId', 'sessionId', 'category', 'questionText', 'userAnswer', 'correctAnswer', 'isCorrect', 'latencyMs', 'timestamp'];
+      let allowedFields = ['attemptId', 'sessionId', 'category', 'questionText', 'userAnswer', 'correctAnswer', 'isCorrect', 'latencyMs', 'timestamp', 'studentId', 'firstKeyLatencyMs', 'operand1', 'operand2', 'operator'];
+
+      return hasRequiredFields(data, requiredFields) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             data.attemptId == attemptId &&
+             isValidString(data.attemptId, 1, 64) &&
+             isValidString(data.sessionId, 1, 64) &&
+             isValidString(data.category, 1, 50) &&
+             isValidString(data.questionText, 1, 100) &&
+             isValidAnswer(data.userAnswer) &&
+             isValidCorrectAnswer(data.correctAnswer) &&
+             data.isCorrect is bool &&
+             data.latencyMs is number &&
+             data.latencyMs >= 0 &&
+             data.latencyMs <= 600000 &&
+             data.timestamp is timestamp &&
+             isValidOptionalString(data, 'studentId', 1, 64) &&
+             isValidOptionalNumber(data, 'firstKeyLatencyMs', 0, 600000) &&
+             isValidOptionalNumber(data, 'operand1', -1000000, 1000000) &&
+             isValidOptionalNumber(data, 'operand2', -1000000, 1000000) &&
+             isValidOptionalString(data, 'operator', 1, 5);
+    }
+
+    function isValidStudentStats(studentId, data) {
+      let requiredFields = ['lastPracticedAt', 'categoryStats'];
+      let allowedFields = ['studentId', 'lastPracticedAt', 'categoryStats', 'displayName', 'studentName', 'totalSessions', 'totalQuestions', 'totalCorrect', 'accuracy', 'avgLatencyMs', 'streak', 'bestStreak', 'createdAt', 'updatedAt'];
+
+      return hasRequiredFields(data, requiredFields) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             (!('studentId' in data) || (data.studentId == studentId && isValidString(data.studentId, 1, 64))) &&
+             data.lastPracticedAt is timestamp &&
+             data.categoryStats is map &&
+             data.categoryStats.size() <= 20 &&
+             isValidOptionalString(data, 'displayName', 1, 50) &&
+             isValidOptionalString(data, 'studentName', 1, 50) &&
+             isValidOptionalNumber(data, 'totalSessions', 0, 100000) &&
+             isValidOptionalNumber(data, 'totalQuestions', 0, 1000000) &&
+             isValidOptionalNumber(data, 'totalCorrect', 0, 1000000) &&
+             isValidOptionalNumber(data, 'accuracy', 0, 100) &&
+             isValidOptionalNumber(data, 'avgLatencyMs', 0, 300000) &&
+             isValidOptionalNumber(data, 'streak', 0, 10000) &&
+             isValidOptionalNumber(data, 'bestStreak', 0, 10000) &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Match Rules
+    // ===============================================================
+
+    // Sessions collection: child math practice sessions
+    match /sessions/{sessionId} {
+      allow read: if true;
+      allow create: if isValidSession(sessionId, request.resource.data);
+      allow update: if isValidSession(sessionId, request.resource.data) &&
+                      areImmutableFieldsUnchanged(['sessionId', 'studentId', 'createdAt']);
+      allow delete: if false;
+    }
+
+    // Attempts collection: individual question attempts
+    match /attempts/{attemptId} {
+      allow read: if true;
+      allow create: if isValidAttempt(attemptId, request.resource.data);
+      allow update: if isValidAttempt(attemptId, request.resource.data) &&
+                      areImmutableFieldsUnchanged(['attemptId', 'sessionId', 'timestamp']);
+      allow delete: if false;
+    }
+
+    // Per-fact spaced-repetition memory (one doc per student, synced across devices)
+    function isValidFactMemory(studentId, data) {
+      return hasRequiredFields(data, ['studentId', 'sessionCount', 'facts', 'updatedAt']) &&
+             hasOnlyAllowedFields(data, ['studentId', 'sessionCount', 'facts', 'updatedAt']) &&
+             data.studentId == studentId &&
+             data.sessionCount is number && data.sessionCount >= 0 && data.sessionCount <= 1000000 &&
+             data.facts is map && data.facts.size() <= 500 &&
+             data.updatedAt is timestamp;
+    }
+
+    match /fact_memory/{studentId} {
+      allow read: if true;
+      allow create, update: if isValidFactMemory(studentId, request.resource.data);
+      allow delete: if false;
+    }
+
+    // Student stats collection: summary aggregates per student
+    match /student_stats/{studentId} {
+      allow read: if true;
+      allow create: if isValidStudentStats(studentId, request.resource.data);
+      allow update: if isValidStudentStats(studentId, request.resource.data) &&
+                      isImmutableFieldUnchanged('studentId') &&
+                      isImmutableFieldUnchanged('createdAt');
+      allow delete: if false;
+    }
+
+    // Explicit defense-in-depth deny for server-only parent collections
+    match /parent_otp/{deviceId} {
+      allow read, write: if false;
+    }
+    match /weekly_reports/{reportId} {
+      allow read, write: if false;
+    }
+
+    // Default deny for all other collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

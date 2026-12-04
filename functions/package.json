@@ -1,0 +1,22 @@
+{
+  "name": "math-stride-functions",
+  "version": "1.0.0",
+  "description": "Weekly automated parent math report generator for Math Stride",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.1.0",
+    "firebase-functions": "^6.3.2",
+    "nodemailer": "^6.10.0"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "private": true
+}

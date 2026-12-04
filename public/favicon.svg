@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#4f46e5" />
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="50%" stop-color="#facc15" />
+      <stop offset="100%" stop-color="#eab308" />
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#1e1b4b" flood-opacity="0.35" />
+    </filter>
+  </defs>
+
+  <!-- App Rounded Base -->
+  <rect width="512" height="512" rx="120" fill="url(#bgGrad)" />
+
+  <!-- Subtle Inner Ring -->
+  <rect x="24" y="24" width="464" height="464" rx="96" fill="none" stroke="#ffffff" stroke-opacity="0.15" stroke-width="8" />
+
+  <!-- Math Symbol Accents -->
+  <g fill="#93c5fd" opacity="0.35">
+    <!-- Plus -->
+    <rect x="90" y="110" width="40" height="12" rx="6" />
+    <rect x="104" y="96" width="12" height="40" rx="6" />
+    <!-- Times -->
+    <path d="M380 100 L410 130 M410 100 L380 130" stroke="#93c5fd" stroke-width="12" stroke-linecap="round" />
+    <!-- Division -->
+    <circle cx="100" cy="390" r="7" />
+    <rect x="86" y="404" width="28" height="8" rx="4" />
+    <circle cx="100" cy="426" r="7" />
+  </g>
+
+  <!-- Central Dynamic Lightning Bolt -->
+  <path
+    d="M 290 60
+       L 170 260
+       L 260 260
+       L 220 452
+       L 350 230
+       L 270 230
+       Z"
+    fill="url(#boltGrad)"
+    filter="url(#shadow)"
+  />
+</svg>
